@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/luxfi/fhe"
+	"lux.network/fhe"
 )
 
 // testContext bundles the FHE parameters and keys needed across tests.
