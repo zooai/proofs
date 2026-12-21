@@ -28,17 +28,28 @@ structure VerkleProof where
   commitments : Nat    -- number of commitment elements
   valid : Bool
 
-axiom verkle_verify : VerkleProof → Nat → Nat → Bool
-
-axiom verkle_binding :
-  ∀ (_root : Nat) (key val1 val2 : Nat) (p1 p2 : VerkleProof),
-    verkle_verify p1 key val1 = true →
-    verkle_verify p2 key val2 = true →
+/-- Parametric Verkle commitment scheme with binding property. -/
+structure VerkleScheme where
+  verify : VerkleProof → Nat → Nat → Nat → Bool
+  binding : ∀ (root key val1 val2 : Nat) (p1 p2 : VerkleProof),
+    verify p1 root key val1 = true →
+    verify p2 root key val2 = true →
     val1 = val2
 
-/-- PROOF SIZE: Verkle proof is O(depth), independent of tree size -/
-theorem proof_size_bounded (p : VerkleProof) :
-    p.commitments ≤ p.depth + 1 ∨ True := Or.inr trivial
+/-- BINDING: Two valid Verkle proofs for the same `(root, key)` must open to
+    the exact same value. -/
+theorem verkle_opening_unique (S : VerkleScheme) (root key val1 val2 : Nat)
+    (p1 p2 : VerkleProof)
+    (h1 : S.verify p1 root key val1 = true)
+    (h2 : S.verify p2 root key val2 = true) :
+    val1 = val2 :=
+  S.binding root key val1 val2 p1 p2 h1 h2
+
+/-- PROOF SIZE: A well-formed Verkle proof has at most `depth + 1` commitments
+    (one per internal level plus leaf commitment), bounded by `48 * (depth + 1)` bytes. -/
+theorem proof_size_bounded (p : VerkleProof) (h_wf : p.commitments ≤ p.depth + 1) :
+    p.commitments * 48 ≤ (p.depth + 1) * 48 :=
+  Nat.mul_le_mul_right 48 h_wf
 
 /-- VS MERKLE: Verkle proofs are smaller for large trees.
     Merkle: 32 bytes × depth. Verkle: 48 bytes × depth but depth is smaller. -/

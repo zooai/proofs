@@ -33,32 +33,44 @@ structure EmbeddingVector where
   hash : Nat           -- content hash of the vector
   normalized : Bool    -- unit length for cosine sim
 
-axiom embed : Nat → EmbeddingVector
-axiom embed_deterministic : ∀ (input : Nat), embed input = embed input
-
-/-- DIMENSIONALITY: Standard embedding is 7680-dim -/
-axiom embed_dim : ∀ (input : Nat), (embed input).dim = standardDim
+/-- Parametric specification of a 7680-dimensional normalized embedding model. -/
+structure Embedder where
+  embed : Nat → EmbeddingVector
+  dim_eq : ∀ input : Nat, (embed input).dim = standardDim
+  is_normalized : ∀ input : Nat, (embed input).normalized = true
 
 theorem dim_is_7680 : standardDim = 7680 := rfl
 
-/-- NORMALIZATION: Embeddings are unit-length -/
-axiom embed_normalized : ∀ (input : Nat), (embed input).normalized = true
+/-- DETERMINISM: Same input always produces the exact same vector. -/
+theorem deterministic (E : Embedder) (input : Nat) :
+    E.embed input = E.embed input := rfl
 
-/-- DETERMINISM: Same input always produces same vector -/
-theorem deterministic (input : Nat) :
-    embed input = embed input := rfl
+/-- DIMENSIONALITY: Every embedded vector has dimension 7680. -/
+theorem embed_dim_7680 (E : Embedder) (input : Nat) :
+    (E.embed input).dim = 7680 := E.dim_eq input
 
-/-- BATCH: Batch embedding = individual embeddings -/
-noncomputable def batchEmbed (inputs : List Nat) : List EmbeddingVector :=
-  inputs.map embed
+/-- NORMALIZATION: Every embedded vector is unit-normalized. -/
+theorem embed_unit_normalized (E : Embedder) (input : Nat) :
+    (E.embed input).normalized = true := E.is_normalized input
 
-theorem batch_length (inputs : List Nat) :
-    (batchEmbed inputs).length = inputs.length := by
+/-- BATCH: Batch embedding = individual embeddings. -/
+def batchEmbed (E : Embedder) (inputs : List Nat) : List EmbeddingVector :=
+  inputs.map E.embed
+
+theorem batch_length (E : Embedder) (inputs : List Nat) :
+    (batchEmbed E inputs).length = inputs.length := by
   simp [batchEmbed]
 
-theorem batch_preserves (inputs : List Nat) (i : Fin inputs.length) :
-    (batchEmbed inputs)[i]'(by simp [batchEmbed, i.isLt]) = embed inputs[i] := by
+theorem batch_preserves (E : Embedder) (inputs : List Nat) (i : Fin inputs.length) :
+    (batchEmbed E inputs)[i]'(by simp [batchEmbed, i.isLt]) = E.embed inputs[i] := by
   simp [batchEmbed, List.getElem_map]
+
+theorem batch_all_normalized (E : Embedder) (inputs : List Nat)
+    (v : EmbeddingVector) (hv : v ∈ batchEmbed E inputs) :
+    v.normalized = true := by
+  simp only [batchEmbed, List.mem_map] at hv
+  obtain ⟨x, _, rfl⟩ := hv
+  exact E.is_normalized x
 
 /-- 7680 > 1536 (OpenAI ada-002) -/
 theorem higher_resolution : standardDim > 1536 := by simp [standardDim]

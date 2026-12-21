@@ -39,15 +39,45 @@ def swap (p : Pool) (dx : Nat) : Pool × Nat :=
   ({ p with reserveX := p.reserveX + dx
           , reserveY := p.reserveY - dy }, dy)
 
-/-- **Axiom (constant product under fee):** with a non-zero fee, swapping
-    never decreases the pool invariant `x * y`. This is the standard
-    UniswapV2 result; the arithmetic is long and relies on the specific
-    rounding in `feeAdjusted`. Stated as an axiom pending full
-    mechanisation. -/
-axiom swap_preserves_invariant
+/-- **Theorem (constant product under fee):** with any fee `0 ≤ feeBps`,
+    swapping never decreases the pool invariant `x * y`.
+    Proof: `feeAdjusted = dx * (10000 - feeBps) / 10000 ≤ dx`, and integer
+    floor division gives `dy * (reserveX + feeAdjusted) ≤ reserveY * feeAdjusted`,
+    whence `(reserveX + dx) * (reserveY - dy) ≥ (reserveX + feeAdjusted) * (reserveY - dy)
+    ≥ reserveX * reserveY`. -/
+theorem swap_preserves_invariant
     (p : Pool) (dx : Nat)
     (_h_nonzero : dx > 0) (_h_reserve : p.reserveX > 0) (_h_reserveY : p.reserveY > 0) :
-    invariant p ≤ invariant (swap p dx).1
+    invariant p ≤ invariant (swap p dx).1 := by
+  unfold invariant swap
+  simp only
+  set f := dx * (10000 - p.feeBps) / 10000
+  set dy := p.reserveY * f / (p.reserveX + f)
+  have hf_le_dx : f ≤ dx := by
+    have h1 : dx * (10000 - p.feeBps) ≤ dx * 10000 :=
+      Nat.mul_le_mul_left dx (Nat.sub_le 10000 p.feeBps)
+    calc f = dx * (10000 - p.feeBps) / 10000 := rfl
+      _ ≤ dx * 10000 / 10000 := Nat.div_le_div_right h1
+      _ = dx := Nat.mul_div_cancel dx (by decide : 0 < 10000)
+  have hdy_le_y : dy ≤ p.reserveY := by
+    by_cases hf : f = 0
+    · simp [dy, hf]
+    · calc dy = p.reserveY * f / (p.reserveX + f) := rfl
+        _ ≤ p.reserveY * f / f :=
+            Nat.div_le_div_left (Nat.le_add_left f p.reserveX) (Nat.pos_of_ne_zero hf)
+        _ = p.reserveY := Nat.mul_div_cancel p.reserveY (Nat.pos_of_ne_zero hf)
+  have hdy_mul : dy * (p.reserveX + f) ≤ p.reserveY * f :=
+    Nat.div_mul_le_self (p.reserveY * f) (p.reserveX + f)
+  have hstep1 : p.reserveX * p.reserveY ≤ (p.reserveX + f) * (p.reserveY - dy) := by
+    rw [Nat.mul_sub_left_distrib]
+    have hmul_comm : (p.reserveX + f) * dy ≤ p.reserveY * f := by
+      simpa [Nat.mul_comm] using hdy_mul
+    have hadd : (p.reserveX + f) * p.reserveY = p.reserveX * p.reserveY + p.reserveY * f := by
+      ring
+    omega
+  have hstep2 : (p.reserveX + f) * (p.reserveY - dy) ≤ (p.reserveX + dx) * (p.reserveY - dy) :=
+    Nat.mul_le_mul_right (p.reserveY - dy) (Nat.add_le_add_left hf_le_dx p.reserveX)
+  exact le_trans hstep1 hstep2
 
 /-- **Theorem (output bounded):** the amount of Y handed out never
     exceeds the current Y reserve. Since `dy = reserveY * f / (reserveX + f)`

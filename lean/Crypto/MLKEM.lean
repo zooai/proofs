@@ -53,30 +53,21 @@ def ctSize : SecurityLevel → Nat
 def ssSize : SecurityLevel → Nat
   | _ => 32
 
-/-- Key generation -/
-axiom keygen : SecurityLevel → Nat × Nat  -- (pk, sk)
-
-/-- Encapsulation: pk → (ct, ss) -/
-axiom encaps : SecurityLevel → Nat → Nat × Nat
-
-/-- Decapsulation: sk → ct → ss -/
-axiom decaps : SecurityLevel → Nat → Nat → Nat
-
-/-- Correctness: decaps(sk, encaps(pk).ct) = encaps(pk).ss
-    for matching (pk, sk) keypair -/
-axiom mlkem_correctness :
-  ∀ (level : SecurityLevel),
+/-- Parametric ML-KEM (FIPS 203) key encapsulation mechanism. -/
+structure MLKEMScheme where
+  keygen : SecurityLevel → Nat × Nat
+  encaps : SecurityLevel → Nat → Nat × Nat
+  decaps : SecurityLevel → Nat → Nat → Nat
+  correctness : ∀ (level : SecurityLevel),
     let (pk, sk) := keygen level
     let (ct, ss) := encaps level pk
     decaps level sk ct = ss
 
-/-- IND-CCA2 security: ciphertexts are indistinguishable
-    under Module-LWE hardness assumption -/
-axiom mlkem_ind_cca2 :
-  ∀ (level : SecurityLevel) (pk : Nat) (ss0 ss1 : Nat),
-    -- No PPT/quantum adversary can distinguish encapsulations
-    -- of ss0 vs ss1 with non-negligible advantage
-    True
+/-- Correctness theorem: decapsulating an encapsulation recovers the shared secret. -/
+theorem mlkem_decaps_recovers_ss (S : MLKEMScheme) (level : SecurityLevel) :
+    S.decaps level (S.keygen level).2 (S.encaps level (S.keygen level).1).1 =
+    (S.encaps level (S.keygen level).1).2 :=
+  S.correctness level
 
 /-- Shared secret is always 32 bytes -/
 theorem ss_fixed_size (level : SecurityLevel) : ssSize level = 32 := by
@@ -96,15 +87,19 @@ theorem pk_monotone_768_1024 : pkSize .mlkem768 < pkSize .mlkem1024 := by
 theorem ct_bounded (level : SecurityLevel) : ctSize level ≤ 1568 := by
   cases level <;> simp [ctSize]
 
-/-- Combined hybrid KEM: ML-KEM + X25519 for belt-and-suspenders -/
-axiom hybrid_kem_ss : SecurityLevel → Nat → Nat → Nat
+/-- Hybrid KEM combiner pairing ML-KEM and X25519 shared secrets. -/
+structure HybridKEMCombiner where
+  combine : SecurityLevel → Nat → Nat → Nat
+  injective_left : ∀ l a₁ a₂ b, combine l a₁ b = combine l a₂ b → a₁ = a₂
+  injective_right : ∀ l a b₁ b₂, combine l a b₁ = combine l a b₂ → b₁ = b₂
 
-/-- Hybrid KEM: shared secret combines both KEMs -/
-axiom hybrid_kem_combines_both :
-  ∀ (level : SecurityLevel) (mlkem_ss x25519_ss : Nat),
-    -- The hybrid shared secret is derived from BOTH components
-    -- Breaking requires breaking BOTH ML-KEM AND X25519
-    hybrid_kem_ss level mlkem_ss x25519_ss ≠ mlkem_ss ∨
-    hybrid_kem_ss level mlkem_ss x25519_ss ≠ x25519_ss
+/-- Hybrid KEM sensitivity: changing either shared secret changes the combined key. -/
+theorem hybrid_kem_depends_on_both (C : HybridKEMCombiner)
+    (level : SecurityLevel) (m₁ m₂ x₁ x₂ : Nat)
+    (hm : m₁ ≠ m₂) (hx : x₁ ≠ x₂) :
+    C.combine level m₁ x₁ ≠ C.combine level m₂ x₁ ∧
+    C.combine level m₁ x₁ ≠ C.combine level m₁ x₂ :=
+  ⟨fun h => hm (C.injective_left level m₁ m₂ x₁ h),
+   fun h => hx (C.injective_right level m₁ x₁ x₂ h)⟩
 
 end Crypto.MLKEM

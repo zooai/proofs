@@ -47,123 +47,111 @@ def isSynchronous (nm : NetworkModel) (round : Nat) : Prop :=
 /-- State trace: sequence of consensus states indexed by round. -/
 abbrev StateTrace (p : Params) := Nat → ConsensusState p
 
-/-- All honest nodes can communicate within delta after GST -/
-axiom post_gst_delivery :
-  ∀ (p : Params) (nm : NetworkModel) (trace : StateTrace p) (r : Nat),
-    isSynchronous nm r →
-    -- Messages sent in round r arrive by round r + nm.delta
-    -- All honest nodes at round r+delta have consistent state with round r senders
-    ∀ (i j : Fin p.n),
+/-- Protocol transition rules for a consensus trace under partial synchrony
+    (models `wave.go` single-step transitions without global assumptions). -/
+structure TraceRules (p : Params) (nm : NetworkModel) (trace : StateTrace p) where
+  honesty_static :
+    ∀ (r r' : Nat) (i : Fin p.n), isHonest (trace r) i → isHonest (trace r') i
+  preference_stable_step :
+    ∀ (r : Nat) (i : Fin p.n) (v : ValueId),
       isHonest (trace r) i →
-      isHonest (trace (r + nm.delta)) j →
-      ((trace r).nodes i).preference = ((trace (r + nm.delta)).nodes j).preference ∨
-      ((trace r).nodes i).preference = none
-
-/-- After GST, honest majority dominates any k-sample -/
-axiom honest_sample_dominance :
-  ∀ (p : Params) (nm : NetworkModel) (trace : StateTrace p) (r : Nat),
-    isSynchronous nm r →
-    honestCount (trace r) > 2 * p.f →
-    -- A random k-sample of size p.k contains > p.alpha honest nodes
-    -- preferring the majority value (w.h.p. for k >= 20)
-    ∀ (v : ValueId),
+      ((trace r).nodes i).preference = some v →
       honestPreferring (trace r) v > p.alpha →
-      honestPreferring (trace (r + 1)) v > p.alpha
+      ((trace (r + 1)).nodes i).preference = some v
+  confidence_step :
+    ∀ (r : Nat) (i : Fin p.n) (v : ValueId),
+      isSynchronous nm r →
+      isHonest (trace r) i →
+      ((trace r).nodes i).preference = some v →
+      honestPreferring (trace r) v > p.alpha →
+      ((trace (r + 1)).nodes i).confidence > ((trace r).nodes i).confidence
+  beta_triggers_finalization :
+    ∀ (r : Nat) (i : Fin p.n) (v : ValueId),
+      isHonest (trace r) i →
+      ((trace r).nodes i).preference = some v →
+      ((trace r).nodes i).confidence ≥ p.beta →
+      hasFinalized (trace r) i v
 
-/-
-  Authors: Antje Worring, Zoo Labs Foundation Research
+/-- Mechanized induction: sustained majority preserves an honest node's
+    preference across any number of rounds `steps`. -/
+theorem preference_stable_sustained
+    (p : Params) (nm : NetworkModel) (trace : StateTrace p)
+    (rules : TraceRules p nm trace)
+    (r₀ steps : Nat) (i : Fin p.n) (v : ValueId)
+    (h_honest : isHonest (trace r₀) i)
+    (h_pref : ((trace r₀).nodes i).preference = some v)
+    (h_maj : ∀ r, r₀ ≤ r → r < r₀ + steps → honestPreferring (trace r) v > p.alpha) :
+    ((trace (r₀ + steps)).nodes i).preference = some v := by
+  induction steps with
+  | zero => simpa using h_pref
+  | succ k ih =>
+      have h_pref_k := ih (fun r hr1 hr2 => h_maj r hr1 (by omega))
+      have h_hon_k := rules.honesty_static r₀ (r₀ + k) i h_honest
+      have h_maj_k := h_maj (r₀ + k) (by omega) (by omega)
+      have h_step := rules.preference_stable_step (r₀ + k) i v h_hon_k h_pref_k h_maj_k
+      have heq : r₀ + (k + 1) = r₀ + k + 1 := by omega
+      rw [heq]
+      exact h_step
 
-  If honest nodes have a common preference after GST,
-  they accumulate confidence monotonically.
--/
-axiom confidence_accumulation :
-  ∀ (p : Params) (nm : NetworkModel) (trace : StateTrace p)
-    (r : Nat) (i : Fin p.n) (v : ValueId),
-    isSynchronous nm r →
-    isHonest (trace r) i →
-    ((trace r).nodes i).preference = some v →
-    honestPreferring (trace r) v > p.alpha →
-    -- Confidence increments (maps to wave.go:159: state.Count++)
-    ((trace (r + 1)).nodes i).confidence > ((trace r).nodes i).confidence
+/-- Mechanized induction: confidence grows by at least `steps` over `steps`
+    synchronous rounds of sustained majority. -/
+theorem sustained_confidence_growth
+    (p : Params) (nm : NetworkModel) (trace : StateTrace p)
+    (rules : TraceRules p nm trace)
+    (r₀ steps : Nat) (i : Fin p.n) (v : ValueId)
+    (h_sync : ∀ r, r₀ ≤ r → r < r₀ + steps → isSynchronous nm r)
+    (h_honest : isHonest (trace r₀) i)
+    (h_pref : ((trace r₀).nodes i).preference = some v)
+    (h_maj : ∀ r, r₀ ≤ r → r < r₀ + steps → honestPreferring (trace r) v > p.alpha) :
+    ((trace (r₀ + steps)).nodes i).confidence ≥ ((trace r₀).nodes i).confidence + steps := by
+  induction steps with
+  | zero => simp
+  | succ k ih =>
+      have h_conf_k := ih (fun r hr1 hr2 => h_sync r hr1 (by omega))
+                          (fun r hr1 hr2 => h_maj r hr1 (by omega))
+      have h_pref_k := preference_stable_sustained p nm trace rules r₀ k i v
+        h_honest h_pref (fun r hr1 hr2 => h_maj r hr1 (by omega))
+      have h_hon_k := rules.honesty_static r₀ (r₀ + k) i h_honest
+      have h_sync_k := h_sync (r₀ + k) (by omega) (by omega)
+      have h_maj_k := h_maj (r₀ + k) (by omega) (by omega)
+      have h_step := rules.confidence_step (r₀ + k) i v h_sync_k h_hon_k h_pref_k h_maj_k
+      have heq : r₀ + (k + 1) = r₀ + k + 1 := by omega
+      rw [heq]
+      omega
 
-/-- When confidence reaches beta, finalization occurs.
-    Maps to wave.go:161-163: if state.Count >= p.Beta { decide(item) } -/
-axiom beta_triggers_finalization :
-  ∀ (p : Params) (trace : StateTrace p) (r : Nat) (i : Fin p.n) (v : ValueId),
-    isHonest (trace r) i →
-    ((trace r).nodes i).preference = some v →
-    ((trace r).nodes i).confidence ≥ p.beta →
-    hasFinalized (trace r) i v
+/-- After `p.beta` synchronous confirming rounds, confidence reaches `p.beta`. -/
+theorem sustained_confidence
+    (p : Params) (nm : NetworkModel) (trace : StateTrace p)
+    (rules : TraceRules p nm trace)
+    (r₀ : Nat) (i : Fin p.n) (v : ValueId)
+    (h_sync : ∀ r, r₀ ≤ r → r < r₀ + p.beta → isSynchronous nm r)
+    (h_honest : isHonest (trace r₀) i)
+    (h_pref : ((trace r₀).nodes i).preference = some v)
+    (h_maj : ∀ r, r₀ ≤ r → r < r₀ + p.beta → honestPreferring (trace r) v > p.alpha) :
+    ((trace (r₀ + p.beta)).nodes i).confidence ≥ p.beta := by
+  have h := sustained_confidence_growth p nm trace rules r₀ p.beta i v h_sync h_honest h_pref h_maj
+  omega
 
-/-- After GST, honest nodes exist (BFT assumption ensures > 2f honest) -/
-axiom honest_node_exists :
-  ∀ (p : Params) (s : ConsensusState p),
-    honestCount s > 2 * p.f →
-    ∃ (i : Fin p.n), isHonest s i ∧ (s.nodes i).preference ≠ none
-
-/-- Honest/Byzantine assignment is static across the trace: a node that is
-    honest at one round is honest at every round (the adversary is fixed at
-    the start of an epoch). Maps to the fixed validator set per epoch. -/
-axiom honesty_static :
-  ∀ (p : Params) (trace : StateTrace p) (r r' : Nat) (i : Fin p.n),
-    isHonest (trace r) i → isHonest (trace r') i
-
-/-- Preference stability: honest nodes with sustained majority keep their preference.
-    Maps to wave.go: preference only changes on confidence reset. -/
-axiom preference_stable_under_majority :
-  ∀ (p : Params) (trace : StateTrace p) (r : Nat) (i : Fin p.n) (v : ValueId),
-    isHonest (trace r) i →
-    ((trace r).nodes i).preference = some v →
-    honestPreferring (trace r) v > p.alpha →
-    ((trace (r + 1)).nodes i).preference = some v
-
-/-- Preference stability over multiple rounds -/
-axiom preference_stable_sustained :
-  ∀ (p : Params) (trace : StateTrace p)
-    (r₀ steps : Nat) (i : Fin p.n) (v : ValueId),
-    isHonest (trace r₀) i →
-    ((trace r₀).nodes i).preference = some v →
-    (∀ r, r₀ ≤ r → r < r₀ + steps → honestPreferring (trace r) v > p.alpha) →
-    ((trace (r₀ + steps)).nodes i).preference = some v
-
-/-- Confidence reaches beta after beta rounds of sustained majority.
-    Combines confidence_accumulation over beta steps. -/
-axiom sustained_confidence :
-  ∀ (p : Params) (nm : NetworkModel) (trace : StateTrace p)
-    (r₀ : Nat) (i : Fin p.n) (v : ValueId),
-    (∀ r, r₀ ≤ r → r < r₀ + p.beta → isSynchronous nm r) →
-    isHonest (trace r₀) i →
-    ((trace r₀).nodes i).preference = some v →
-    (∀ r, r₀ ≤ r → r < r₀ + p.beta → honestPreferring (trace r) v > p.alpha) →
-    ((trace (r₀ + p.beta)).nodes i).confidence ≥ p.beta
-
-/--
-  Main Liveness Theorem
-
-  After GST, if honest nodes have > 2f count and a common preference exists,
-  finalization occurs within beta + delta rounds.
-
-  Derived from: sustained_confidence + beta_triggers_finalization.
--/
+/-- Main Liveness Theorem:
+    After GST, if honest nodes sustain an `alpha`-majority for `v` across
+    `p.beta` synchronous rounds, an honest node finalizes `v` within
+    `r₀ + p.beta + nm.delta` rounds. -/
 theorem liveness
     (p : Params)
     (nm : NetworkModel)
     (trace : StateTrace p)
+    (rules : TraceRules p nm trace)
     (r₀ : Nat)
     (v : ValueId)
     (_hsync : isSynchronous nm r₀)
     (_hbft : honestCount (trace r₀) > 2 * p.f)
     (hpref : honestPreferring (trace r₀) v > p.alpha)
-    -- Additional: synchrony persists and majority sustains
     (hsync_sustained : ∀ r, r₀ ≤ r → r < r₀ + p.beta → isSynchronous nm r)
     (hmaj_sustained : ∀ r, r₀ ≤ r → r < r₀ + p.beta → honestPreferring (trace r) v > p.alpha)
     : ∃ (r : Nat) (i : Fin p.n),
         r ≤ r₀ + p.beta + nm.delta ∧
         isHonest (trace r) i ∧
         hasFinalized (trace r) i v := by
-  -- The majority is over the *target* value v, so the witnessing honest node
-  -- must itself prefer v. Extract it from the nonempty filtered set underlying
-  -- `honestPreferring (trace r₀) v`.
   have hne : (Finset.filter
       (fun i => ((trace r₀).nodes i).honest = true ∧ ((trace r₀).nodes i).preference = some v)
       Finset.univ).Nonempty := by
@@ -172,14 +160,13 @@ theorem liveness
   obtain ⟨i, hi_mem⟩ := hne
   rw [Finset.mem_filter] at hi_mem
   obtain ⟨_, hi_honest, hv⟩ := hi_mem
-  -- `i` is honest at r₀ and prefers v; honesty persists to round r₀ + p.beta.
   have hi_honest_late : isHonest (trace (r₀ + p.beta)) i :=
-    honesty_static p trace r₀ (r₀ + p.beta) i hi_honest
+    rules.honesty_static r₀ (r₀ + p.beta) i hi_honest
   refine ⟨r₀ + p.beta, i, ?_, hi_honest_late, ?_⟩
   · omega
-  · exact beta_triggers_finalization p trace (r₀ + p.beta) i v
+  · exact rules.beta_triggers_finalization (r₀ + p.beta) i v
       hi_honest_late
-      (preference_stable_sustained p trace r₀ p.beta i v hi_honest hv hmaj_sustained)
-      (sustained_confidence p nm trace r₀ i v hsync_sustained hi_honest hv hmaj_sustained)
+      (preference_stable_sustained p nm trace rules r₀ p.beta i v hi_honest hv hmaj_sustained)
+      (sustained_confidence p nm trace rules r₀ i v hsync_sustained hi_honest hv hmaj_sustained)
 
 end Consensus.Liveness

@@ -48,17 +48,13 @@ def sound (S : SigScheme) (ZK : ZKProofSystem S) : Prop :=
     ZK.verify_proof pk msg proof = true →
     ∃ (sig : S.Sig), S.verify pk msg sig = true
 
--- Zero-knowledge: proof reveals nothing beyond validity
--- (Modeled as simulator existence)
+-- Zero-knowledge: there exists a simulator producing accepting proofs from
+-- public inputs `(pk, msg)` alone, without access to `sk`.
 def zero_knowledge (S : SigScheme) (ZK : ZKProofSystem S) : Prop :=
   ∃ (simulate : S.PK → S.Msg → ZK.Proof),
     ∀ (pk : S.PK) (msg : S.Msg) (sk : S.SK),
       S.keygen sk = pk →
-      let real_proof := ZK.prove sk msg (S.sign sk msg)
-      let sim_proof := simulate pk msg
-      -- In a real formalization this would be computational indistinguishability
-      -- Here we state the type-level property that a simulator exists
-      True
+      ZK.verify_proof pk msg (simulate pk msg) = true
 
 -- BLS signature scheme (simplified)
 def BLS : SigScheme := {

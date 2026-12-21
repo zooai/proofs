@@ -50,14 +50,20 @@ def robustFilter (lib : Library) (tolerance : Nat) : Library :=
   lib.filter (fun e => e.quality ≥ med - tolerance ∧ e.quality ≤ med + tolerance)
 
 /-- HLLM Conservation: Ψ·Θ = κ (context × params = constant).
-    Improving context (experiences) is equivalent to improving parameters,
-    but without training. -/
-theorem hllm_conservation :
-  ∀ (contextQuality paramQuality constant : Nat),
-    contextQuality * paramQuality = constant →
-    -- Better context → frozen params still improve
-    True :=
-  fun _ _ _ _ => trivial
+    Improving context quality (`c₁ < c₂`) while preserving the target
+    capability constant `κ` strictly reduces the required parameter budget
+    (`p₂ < p₁`), capturing training-free adaptation via richer context. -/
+theorem hllm_conservation
+    (c₁ p₁ c₂ p₂ constant : Nat)
+    (h₁ : c₁ * p₁ = constant)
+    (h₂ : c₂ * p₂ = constant)
+    (hc : c₁ < c₂)
+    (hp₂ : 0 < p₂) :
+    p₂ < p₁ := by
+  by_contra hge
+  push_neg at hge
+  have hlt : c₁ * p₁ < c₂ * p₂ := by nlinarith
+  omega
 
 /-- BYZANTINE ROBUSTNESS: Filtering removes outliers -/
 theorem robust_filter_narrows (lib : Library) (tolerance : Nat) :

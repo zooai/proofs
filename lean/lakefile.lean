@@ -6,7 +6,19 @@ package zooFormal where
     ⟨`autoImplicit, false⟩
   ]
 
--- Zoo-native proofs (AI, agents, ecology, governance)
+-- Zoo-native proofs (core protocols, AI, agents, ecology, governance)
+
+@[default_target]
+lean_lib Zoo where
+  srcDir := "."
+  roots := #[
+    `Zoo.ProofOfInference,
+    `Zoo.EmissionConservation,
+    `Zoo.DsoByzantineRobustness,
+    `Zoo.ZooDaoGovernance,
+    `Zoo.PerLlmChainOrdering,
+    `Zoo.ExperienceLedger
+  ]
 
 @[default_target]
 lean_lib Contract where

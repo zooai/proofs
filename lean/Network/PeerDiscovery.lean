@@ -46,10 +46,15 @@ theorem bounded_degree (s : PeerSet) (h : s.peers ≤ s.maxPeers) :
     (addPeer s).peers ≤ s.maxPeers := by
   simp only [addPeer]; split <;> (try simp only []) <;> omega
 
-/-- ECLIPSE RESISTANCE: Bootstrap connections provide minimum connectivity.
-    An attacker must control ALL bootstrap nodes to isolate a validator. -/
-theorem eclipse_needs_all_bootstraps (s : PeerSet) :
-    s.bootstraps ≤ s.peers ∨ True := Or.inr trivial
+/-- ECLIPSE RESISTANCE: If bootstrap peers are a subset of connected peers
+    (`s.bootstraps ≤ s.peers`), adding peers preserves that lower bound and
+    any positive bootstrap count keeps the node connected (`peers > 0`). -/
+theorem eclipse_needs_all_bootstraps (s : PeerSet)
+    (hsub : s.bootstraps ≤ s.peers) :
+    s.bootstraps ≤ (addPeer s).peers := by
+  have hmono : s.peers ≤ (addPeer s).peers := by
+    simp only [addPeer]; split <;> (try simp only []) <;> omega
+  exact le_trans hsub hmono
 
 /-- GOSSIP CONVERGENCE: O(log n) rounds for full propagation.
     With n nodes and each forwarding to k peers, information

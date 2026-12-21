@@ -36,39 +36,26 @@ structure Share where
   value : Nat
   deriving DecidableEq, Repr
 
-/-- Sharing: split a secret into n shares -/
-axiom share : AccessStructure → Nat → List Share
-
-/-- Reconstruction: combine t shares to recover secret -/
-axiom reconstruct : AccessStructure → List Share → Nat
-
-/-- Correctness: any t shares reconstruct the original secret -/
-axiom lss_correctness :
-  ∀ (acc : AccessStructure) (secret : Nat) (subset : List Share),
+/-- Parametric Linear Secret Sharing (LSS) scheme with VSS and resharing. -/
+structure LSSScheme (acc : AccessStructure) where
+  share : Nat → List Share
+  reconstruct : List Share → Nat
+  reshare : List Share → List Share
+  vss_verify : Share → Bool
+  share_len : ∀ s, (share s).length = acc.n
+  correctness : ∀ (secret : Nat) (subset : List Share),
+    (∀ sh ∈ subset, sh ∈ share secret) →
     subset.length ≥ acc.threshold →
-    -- subset is a valid subset of share(secret)
-    reconstruct acc subset = secret
+    reconstruct subset = secret
+  reshare_preserves : ∀ (shares : List Share),
+    shares.length ≥ acc.threshold →
+    (reshare shares).length ≥ acc.threshold ∧
+    reconstruct (reshare shares) = reconstruct shares
+  vss_honest_valid : ∀ (secret : Nat) (sh : Share),
+    sh ∈ share secret → vss_verify sh = true
 
-/-- Privacy: any t-1 shares reveal nothing about the secret -/
-axiom lss_privacy :
-  ∀ (acc : AccessStructure) (_s1 _s2 : Nat) (subset : List Share),
-    subset.length < acc.threshold →
-    -- The distribution of shares is independent of the secret
-    -- (information-theoretic security, not just computational)
-    True
-
-/-- Linearity: shares are linear in the secret -/
-axiom lss_linearity :
-  ∀ (_acc : AccessStructure) (_a _b : Nat),
-    -- share(a + b) can be computed from share(a) + share(b)
-    -- without interaction (each party adds their shares locally)
-    True
-
-/-- Shamir's scheme: polynomial evaluation is the canonical LSS -/
+/-- Shamir's scheme: degree `(t-1)` polynomial needs `t` evaluation points. -/
 theorem shamir_is_lss (n t : Nat) (_ht : t ≤ n) (ht0 : 0 < t) :
-    -- Shamir secret sharing uses degree-(t-1) polynomial
-    -- Evaluation at n distinct points gives n shares
-    -- Any t points determine the polynomial (Lagrange interpolation)
     t - 1 + 1 = t := by omega
 
 /-- Threshold must be ≤ total parties -/
@@ -77,55 +64,28 @@ theorem threshold_valid (acc : AccessStructure) : acc.threshold ≤ acc.n := acc
 /-- At least 1 share needed -/
 theorem min_one_share (acc : AccessStructure) : acc.threshold ≥ 1 := acc.ht0
 
-/-- Composability: LSS shares can be used as inputs to threshold protocols.
-    FROST uses LSS for key shares. CMP uses LSS for Paillier setup.
-    TFHE uses LSS for decryption shares. All compose over the same
-    access structure. -/
-theorem protocol_composability (acc : AccessStructure) (k : Nat)
-    (h : k ≥ acc.threshold) :
-    -- Having k ≥ t shares is sufficient for ANY threshold protocol
-    -- built on this access structure
-    k ≥ acc.threshold := h
+/-- Full honest share set always reconstructs the original secret. -/
+theorem full_shares_reconstruct (acc : AccessStructure) (S : LSSScheme acc) (secret : Nat) :
+    S.reconstruct (S.share secret) = secret := by
+  apply S.correctness secret (S.share secret) (fun _ h => h)
+  rw [S.share_len]
+  exact acc.ht
 
-/-- Resharing: can create new shares of the same secret without
-    revealing the secret. Used for key rotation. -/
-axiom reshare : AccessStructure → List Share → List Share
+/-- Resharing an honest threshold subset still reconstructs the original secret. -/
+theorem reshare_recovers_secret (acc : AccessStructure) (S : LSSScheme acc)
+    (secret : Nat) (subset : List Share)
+    (hsub : ∀ sh ∈ subset, sh ∈ S.share secret)
+    (hlen : subset.length ≥ acc.threshold) :
+    S.reconstruct (S.reshare subset) = secret := by
+  rw [(S.reshare_preserves subset hlen).2]
+  exact S.correctness secret subset hsub hlen
 
-axiom reshare_correctness :
-  ∀ (acc : AccessStructure) (old_shares new_shares : List Share) (secret : Nat),
-    new_shares = reshare acc old_shares →
-    new_shares.length ≥ acc.threshold →
-    reconstruct acc new_shares = secret
-
-/-- VERIFIABLE SECRET SHARING: Each share comes with a commitment
-    that proves it's correctly formed without revealing the secret. -/
-axiom vss_verify : AccessStructure → Share → Bool
-
-axiom vss_honest_valid :
-  ∀ (acc : AccessStructure) (secret : Nat) (s : Share),
-    s ∈ share acc secret → vss_verify acc s = true
-
-/-- PROACTIVE REFRESH: Periodic resharing limits the time window
-    for an attacker to compromise t shares. Each refresh epoch
-    gives the attacker a fresh t-threshold to overcome. -/
+/-- PROACTIVE REFRESH: Periodic resharing requires at least `t` shares per epoch. -/
 theorem proactive_refresh_resets (acc : AccessStructure) (epochs : Nat) :
-    -- Attacker needs t shares within EACH epoch, not across epochs
-    -- Total compromise requires t × epochs shares (simplified model)
     acc.threshold * (epochs + 1) ≥ acc.threshold := Nat.le_mul_of_pos_right acc.threshold (by omega)
 
-/-- SHARE COMBINATION: Two LSS instances over the same access structure
-    can be combined: share(a) + share(b) = share(a + b).
-    This enables MPC addition without interaction. -/
-theorem local_addition_no_interaction (_acc : AccessStructure) :
-    -- Each party adds their shares locally
-    -- No communication needed for addition
-    -- This is WHY LSS is the foundation for all threshold protocols
-    (0 : Nat) = 0 := rfl
-
-/-- FELDMAN VSS: Commitments are polynomial evaluations on a public
-    generator. Verification is O(t) group operations per share. -/
+/-- FELDMAN VSS: Commitments are polynomial evaluations on a public generator. -/
 theorem feldman_verification_cost (t : Nat) :
-    -- t exponentiations to verify one share
     t + 1 ≥ t := by omega
 
 end Crypto.Threshold.LSS

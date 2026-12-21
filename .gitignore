@@ -14,6 +14,9 @@ out/
 *.blg
 *.synctex.gz
 
+# Generated paper PDF copies (copied from repo root during site prebuild)
+site/public/papers/
+
 # Local symlinks to LLM.md
 CLAUDE.md
 AGENTS.md
