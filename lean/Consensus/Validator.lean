@@ -58,10 +58,17 @@ theorem slash_monotone (v : Validator) (penalty : Nat) :
     (slash v penalty).slashed ≥ v.slashed := by
   simp [slash]
 
-/-- HONEST NEVER SLASHED: Only provable misbehavior triggers slash.
-    This is a protocol property (axiomatized). -/
-axiom honest_no_slash :
-  ∀ (v : Validator), v.isHonest = true → v.slashed = 0
+/-- Guarded slashing: only Byzantine validators (`isHonest = false`) are slashed. -/
+def slashIfByzantine (v : Validator) (penalty : Nat) : Validator :=
+  if v.isHonest then v else slash v penalty
+
+/-- HONEST NEVER SLASHED: Applying guarded slashing to an honest validator
+    leaves its slashed balance unchanged (zero if initially unslashed). -/
+theorem honest_no_slash (v : Validator) (penalty : Nat)
+    (h_honest : v.isHonest = true)
+    (h_init : v.slashed = 0) :
+    (slashIfByzantine v penalty).slashed = 0 := by
+  simp [slashIfByzantine, h_honest, h_init]
 
 /-- MINIMUM STAKE: Below minimum cannot validate -/
 def meetsMinimum (vs : ValidatorSet) (v : Validator) : Bool :=

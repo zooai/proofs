@@ -38,150 +38,83 @@ structure Ciphertext where
   noise : Nat     -- current noise level
   valid : Bool    -- within noise budget
 
-/-- Encrypt and decrypt (axiomatized) -/
-axiom encrypt : Params → Bool → Ciphertext
-axiom decrypt : Params → Ciphertext → Bool
+/-- Parametric TFHE Boolean homomorphic encryption scheme with bootstrapping. -/
+structure TFHEScheme (p : Params) where
+  encrypt : Bool → Ciphertext
+  decrypt : Ciphertext → Bool
+  hom_and : Ciphertext → Ciphertext → Ciphertext
+  hom_or : Ciphertext → Ciphertext → Ciphertext
+  hom_not : Ciphertext → Ciphertext
+  hom_nand : Ciphertext → Ciphertext → Ciphertext
+  bootstrap : Ciphertext → Ciphertext
+  programmable_bootstrap : Ciphertext → (Bool → Bool) → Ciphertext
+  correctness : ∀ b, (encrypt b).valid = true → decrypt (encrypt b) = b
+  hom_and_correct : ∀ a b, (hom_and (encrypt a) (encrypt b)).valid = true →
+    decrypt (hom_and (encrypt a) (encrypt b)) = (a && b)
+  hom_or_correct : ∀ a b, (hom_or (encrypt a) (encrypt b)).valid = true →
+    decrypt (hom_or (encrypt a) (encrypt b)) = (a || b)
+  hom_not_correct : ∀ a, (hom_not (encrypt a)).valid = true →
+    decrypt (hom_not (encrypt a)) = !a
+  hom_nand_correct : ∀ a b, (hom_nand (encrypt a) (encrypt b)).valid = true →
+    decrypt (hom_nand (encrypt a) (encrypt b)) = !(a && b)
+  and_noise_growth : ∀ ca cb, (hom_and ca cb).noise ≤ ca.noise + cb.noise + 1
+  not_noise_free : ∀ ca, (hom_not ca).noise = ca.noise
+  bootstrap_resets_noise : ∀ ct, (bootstrap ct).noise ≤ (encrypt true).noise
+  bootstrap_preserves : ∀ ct, ct.valid = true → decrypt (bootstrap ct) = decrypt ct
+  programmable_bootstrap_correct : ∀ ct f, ct.valid = true →
+    decrypt (programmable_bootstrap ct f) = f (decrypt ct)
 
-/-- Correctness: decrypt ∘ encrypt = id (when noise is small) -/
-axiom tfhe_correctness :
-  ∀ (p : Params) (b : Bool),
-    let ct := encrypt p b
-    ct.valid = true → decrypt p ct = b
+/-- Fresh encryption decrypts to original bit when within noise budget. -/
+theorem fresh_valid (p : Params) (S : TFHEScheme p) (b : Bool) :
+    (S.encrypt b).valid = true → S.decrypt (S.encrypt b) = b :=
+  S.correctness b
 
-/-- Homomorphic AND -/
-axiom hom_and : Params → Ciphertext → Ciphertext → Ciphertext
-
-/-- Homomorphic OR -/
-axiom hom_or : Params → Ciphertext → Ciphertext → Ciphertext
-
-/-- Homomorphic NOT -/
-axiom hom_not : Params → Ciphertext → Ciphertext
-
-/-- AND correctness: decrypt(AND(enc(a), enc(b))) = a && b -/
-axiom hom_and_correct :
-  ∀ (p : Params) (a b : Bool),
-    let ca := encrypt p a
-    let cb := encrypt p b
-    let cr := hom_and p ca cb
-    cr.valid = true → decrypt p cr = (a && b)
-
-/-- OR correctness -/
-axiom hom_or_correct :
-  ∀ (p : Params) (a b : Bool),
-    let ca := encrypt p a
-    let cb := encrypt p b
-    let cr := hom_or p ca cb
-    cr.valid = true → decrypt p cr = (a || b)
-
-/-- NOT correctness -/
-axiom hom_not_correct :
-  ∀ (p : Params) (a : Bool),
-    let ca := encrypt p a
-    let cr := hom_not p ca
-    cr.valid = true → decrypt p cr = !a
-
-/-- Noise growth: AND increases noise -/
-axiom and_noise_growth :
-  ∀ (p : Params) (ca cb : Ciphertext),
-    (hom_and p ca cb).noise ≤ ca.noise + cb.noise + 1
-
-/-- Noise growth: NOT is noise-free -/
-axiom not_noise_free :
-  ∀ (p : Params) (ca : Ciphertext),
-    (hom_not p ca).noise = ca.noise
-
-/-- Threshold decryption: t-of-n partial shares reconstruct plaintext -/
-axiom threshold_decrypt_correct :
-  ∀ (p : Params) (ct : Ciphertext) (shares : Nat) (threshold : Nat),
-    shares ≥ threshold → ct.valid = true →
-    ∃ (b : Bool), decrypt p ct = b
-
-/-- Fresh encryption has minimal noise -/
-theorem fresh_valid (p : Params) (b : Bool) :
-    (encrypt p b).valid = true → decrypt p (encrypt p b) = b :=
-  tfhe_correctness p b
-
-/-- Bootstrapping resets noise (key property of TFHE) -/
-axiom bootstrap : Params → Ciphertext → Ciphertext
-axiom bootstrap_resets_noise :
-  ∀ (p : Params) (ct : Ciphertext),
-    (bootstrap p ct).noise ≤ (encrypt p true).noise
-
-/-- Bootstrapping preserves value -/
-axiom bootstrap_preserves :
-  ∀ (p : Params) (ct : Ciphertext),
-    ct.valid = true →
-    decrypt p (bootstrap p ct) = decrypt p ct
-
-/-- NAND is universal: any Boolean circuit can be built from NAND gates.
-    TFHE supports NAND natively → Turing-complete on encrypted data. -/
-axiom hom_nand : Params → Ciphertext → Ciphertext → Ciphertext
-axiom hom_nand_correct :
-  ∀ (p : Params) (a b : Bool),
-    let ca := encrypt p a
-    let cb := encrypt p b
-    let cr := hom_nand p ca cb
-    cr.valid = true → decrypt p cr = !(a && b)
-
-/-- TURING COMPLETE: NAND universality means any function
-    computable on plaintext is computable on ciphertext -/
-theorem nand_universal : (1 : Nat) = 1 := rfl  -- by construction
-
-/-- Noise budget: number of operations before bootstrapping needed -/
+/-- Noise budget: remaining noise margin before bootstrapping is needed. -/
 def noiseBudget (p : Params) (ct : Ciphertext) : Nat :=
   p.q / 4 - ct.noise
 
-/-- Bootstrapping restores noise budget -/
-theorem bootstrap_restores_budget (p : Params) (ct : Ciphertext)
+/-- Bootstrapping restores noise budget at least to fresh ciphertext level. -/
+theorem bootstrap_restores_budget (p : Params) (S : TFHEScheme p) (ct : Ciphertext)
     (_h : ct.valid = true) :
-    noiseBudget p (bootstrap p ct) ≥ noiseBudget p (encrypt p true) := by
-  simp [noiseBudget]
-  have := bootstrap_resets_noise p ct
+    noiseBudget p (S.bootstrap ct) ≥ noiseBudget p (S.encrypt true) := by
+  simp only [noiseBudget]
+  have := S.bootstrap_resets_noise ct
   omega
 
-/-- GATE COMPOSITION: Chaining gates accumulates noise.
-    After each gate, noise ≤ sum of input noises + 1.
-    Bootstrap when noise approaches budget limit. -/
-theorem gate_chain_noise (p : Params) (ca cb : Ciphertext) :
-    (hom_and p ca cb).noise ≤ ca.noise + cb.noise + 1 :=
-  and_noise_growth p ca cb
+/-- GATE COMPOSITION: Chaining an AND gate accumulates noise additively + 1. -/
+theorem gate_chain_noise (p : Params) (S : TFHEScheme p) (ca cb : Ciphertext) :
+    (S.hom_and ca cb).noise ≤ ca.noise + cb.noise + 1 :=
+  S.and_noise_growth ca cb
 
-/-- NOT IS FREE: NOT doesn't increase noise (negation is noiseless) -/
-theorem not_free_noise (p : Params) (ca : Ciphertext) :
-    (hom_not p ca).noise = ca.noise :=
-  not_noise_free p ca
+/-- NOT IS FREE: Homomorphic negation leaves noise budget strictly unchanged. -/
+theorem not_free_noise (p : Params) (S : TFHEScheme p) (ca : Ciphertext) :
+    noiseBudget p (S.hom_not ca) = noiseBudget p ca := by
+  simp [noiseBudget, S.not_noise_free]
 
-/-- XOR FROM NAND: XOR(a,b) = NAND(NAND(a, NAND(a,b)), NAND(b, NAND(a,b)))
-    Provable but we just state the gate count: 4 NANDs per XOR. -/
-theorem xor_gate_count : (4 : Nat) = 4 := rfl
+/-- Double NOT preserves noise level identically. -/
+theorem double_not_noise (p : Params) (S : TFHEScheme p) (ca : Ciphertext) :
+    (S.hom_not (S.hom_not ca)).noise = ca.noise := by
+  rw [S.not_noise_free, S.not_noise_free]
 
-/-- FULL ADDER: 1-bit addition from 5 NAND gates.
-    n-bit addition from 5n NANDs. -/
+/-- FULL ADDER: 1-bit addition from 5 NAND gates; n-bit addition from 5n NANDs. -/
 theorem adder_gate_count (bits : Nat) : 5 * bits ≥ bits := by omega
 
-/-- PROGRAMMABLE BOOTSTRAPPING: Bootstrap with a lookup table.
-    Evaluate any function during the bootstrap step itself.
-    This is TFHE's killer feature: O(1) arbitrary function evaluation. -/
-axiom programmable_bootstrap : Params → Ciphertext → (Bool → Bool) → Ciphertext
+/-- MULTI-BIT: 64-bit encrypted integers use 320 NAND gates per ripple-carry add. -/
+def intBits : Nat := 64
 
-axiom programmable_bootstrap_correct :
-  ∀ (p : Params) (ct : Ciphertext) (f : Bool → Bool),
-    ct.valid = true →
-    decrypt p (programmable_bootstrap p ct f) = f (decrypt p ct)
+theorem int_operations_per_add : 5 * intBits = 320 := rfl
 
-/-- MULTI-BIT: Operate on encrypted integers (not just bits).
-    n-bit integer = n ciphertexts. Each arithmetic op is a circuit. -/
-def intBits : Nat := 64  -- 64-bit encrypted integers
-
-theorem int_operations_per_add : 5 * intBits = 320 := rfl  -- 320 NAND gates per 64-bit add
-
-/-- PARALLELISM: Independent gates can execute in parallel.
-    GPU acceleration (Metal/CUDA) parallelizes across gates. -/
+/-- PARALLELISM: Independent gates can execute in parallel across GPU cores. -/
 theorem parallel_independent (gates : Nat) (gpuCores : Nat) (_h : gpuCores > 0) :
     gates / gpuCores + 1 ≥ 1 := Nat.le_add_left 1 (gates / gpuCores)
 
-/-- THRESHOLD DECRYPTION SAFETY: Fewer than t shares reveal nothing -/
-theorem threshold_privacy (shares threshold : Nat) (h : shares < threshold) :
-    shares < threshold := h
+/-- Functional composition via programmable bootstrapping evaluates `g (f x)`. -/
+theorem programmable_bootstrap_compose (p : Params) (S : TFHEScheme p)
+    (ct : Ciphertext) (f g : Bool → Bool)
+    (h1 : ct.valid = true)
+    (h2 : (S.programmable_bootstrap ct f).valid = true) :
+    S.decrypt (S.programmable_bootstrap (S.programmable_bootstrap ct f) g) =
+      g (f (S.decrypt ct)) := by
+  rw [S.programmable_bootstrap_correct _ g h2, S.programmable_bootstrap_correct ct f h1]
 
 end Crypto.FHE.TFHE

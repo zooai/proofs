@@ -16,8 +16,8 @@
   - lux/consensus: on-chain attestation recording
 
   Properties:
-  - Content addressing is injective (modulo hash axiom)
-  - Attestation signatures are unforgeable
+  - Content addressing is injective (parametric over a collision-resistant hash)
+  - Attestation signatures bind derivation and output hashes
   - Reproducible builds have no time/random accesses
 -/
 
@@ -32,12 +32,6 @@ structure StorePath where
   name : String     -- Human-readable name
   deriving DecidableEq, Repr
 
-/-- Hash function (axiomatized) -/
-axiom contentHash : Nat → Nat
-
-/-- Random oracle: hash is injective (strongest axiom) -/
-axiom hash_injective : ∀ a b : Nat, contentHash a = contentHash b → a = b
-
 /-- Build derivation: recipe for producing artifacts -/
 structure Derivation where
   inputs : List StorePath
@@ -45,8 +39,12 @@ structure Derivation where
   args : List String
   deriving DecidableEq, Repr
 
-/-- Derivation hash covers ALL fields -/
-axiom derivationHash : Derivation → Nat
+/-- Parametric cryptographic oracle for content-addressed build attestation. -/
+structure AttestationOracle where
+  contentHash : Nat → Nat
+  hash_injective : ∀ a b : Nat, contentHash a = contentHash b → a = b
+  derivationHash : Derivation → Nat
+  sigVerify : Nat → Nat → Nat → Bool
 
 /-- Discharge proof: evidence of what a build did -/
 structure DischargeProof where
@@ -60,11 +58,7 @@ structure DischargeProof where
 
 /-- Proof message binds ALL fields (prevents replay) -/
 def proofMessage (p : DischargeProof) : Nat :=
-  -- In practice: hash of (derivation, outputs, builder, times)
   p.derivation + p.outputHashes.length + p.builder + p.startTime + p.endTime
-
-/-- Signature verification (axiomatized) -/
-axiom sigVerify : Nat → Nat → Nat → Bool
 
 /-- A proof is reproducible iff no time or random access -/
 def DischargeProof.isReproducible (p : DischargeProof) : Bool :=
@@ -84,10 +78,10 @@ theorem reproducible_no_random (p : DischargeProof)
   simp [DischargeProof.isReproducible, Bool.and_eq_true, Bool.not_eq_true'] at h
   exact h.2
 
-/-- Same content → same hash → same store path -/
-theorem content_determines_path (a b : Nat)
-    (h : contentHash a = contentHash b) : a = b :=
-  hash_injective a b h
+/-- Same content hash implies identical content under an injective hash oracle -/
+theorem content_determines_path (oracle : AttestationOracle) (a b : Nat)
+    (h : oracle.contentHash a = oracle.contentHash b) : a = b :=
+  oracle.hash_injective a b h
 
 /-- uor.foundation URI construction -/
 def toURI (sp : StorePath) : String :=

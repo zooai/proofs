@@ -250,19 +250,21 @@ theorem quorum_intersection_has_honest (params : NetworkParams)
 def isValidAttestation (a : Attestation) : Prop :=
   a.teeSignature ≠ 0 ∧ a.qualityScore > 0
 
-/-- A valid TEE attestation implies the claimed computation was actually performed.
-    This is the fundamental security assumption of PoAI: TEE hardware provides
-    unforgeable proofs of execution.
+/-- Parametric TEE verifier binding attested `(codeHash, inputHash)` to
+    deterministic output `exec codeHash inputHash`. -/
+structure TeeVerifier where
+  exec : Nat → Nat → Nat
+  verifySig : Attestation → Bool
+  sound : ∀ a : Attestation, verifySig a = true → a.outputHash = exec a.codeHash a.inputHash
 
-    If an attestation is valid (TEE-signed with nonzero quality score),
-    then the output hash is the correct result of running the code on the input.
-    We axiomatize the TEE guarantee. -/
-axiom tee_soundness :
-  ∀ (a : Attestation),
-    a.teeSignature ≠ 0 →
-    -- The output is the correct result of code(input)
-    -- (axiomatized because TEE verification is a hardware assumption)
-    True
+/-- Two valid TEE attestations for the same code and input agree on output. -/
+theorem tee_attestation_deterministic (tee : TeeVerifier) (a₁ a₂ : Attestation)
+    (h₁ : tee.verifySig a₁ = true)
+    (h₂ : tee.verifySig a₂ = true)
+    (hcode : a₁.codeHash = a₂.codeHash)
+    (hinput : a₁.inputHash = a₂.inputHash) :
+    a₁.outputHash = a₂.outputHash := by
+  rw [tee.sound a₁ h₁, tee.sound a₂ h₂, hcode, hinput]
 
 /-- Compute verified: a valid attestation in a finalized block means
     the computation was correctly performed. -/

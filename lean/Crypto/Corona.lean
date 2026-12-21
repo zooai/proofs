@@ -51,20 +51,25 @@ structure CoronaSig where
   size : Nat
   hsize : size ≤ 20000  -- bounded at ~20KB max
 
-/-- Correctness: honest threshold execution produces valid signature -/
-axiom corona_correctness :
-  ∀ (_lwe : LWEParams) (tp : ThresholdParams) (signers : Nat),
-    signers ≥ tp.t →
-    ∃ (_sig : CoronaSig), True  -- signature verifies
+/-- Parametric Corona post-quantum threshold signature scheme. -/
+structure CoronaScheme (lwe : LWEParams) (tp : ThresholdParams) where
+  sign : Nat → Option CoronaSig
+  verify : CoronaSig → Bool
+  threshold_sound : ∀ signers, signers ≥ tp.t → ∃ sig, sign signers = some sig ∧ verify sig = true
+  below_threshold_none : ∀ signers, signers < tp.t → sign signers = none
 
-/-- PQ unforgeability: under LWE hardness assumption,
-    no quantum adversary can forge with fewer than t shares. -/
-axiom corona_pq_unforgeability :
-  ∀ (lwe : LWEParams) (tp : ThresholdParams) (compromised : Nat),
-    compromised < tp.t →
-    -- LWE with parameters (n, q, sigma) is hard for quantum computers
-    -- Fewer than t shares cannot produce a valid signature
-    ∀ (sig : CoronaSig), sig.size > lwe.q
+/-- Correctness: honest threshold execution with `≥ t` signers produces a valid bounded signature. -/
+theorem corona_correctness (lwe : LWEParams) (tp : ThresholdParams)
+    (S : CoronaScheme lwe tp) (signers : Nat) (h : signers ≥ tp.t) :
+    ∃ sig : CoronaSig, S.verify sig = true ∧ sig.size ≤ 20000 := by
+  obtain ⟨sig, _, hv⟩ := S.threshold_sound signers h
+  exact ⟨sig, hv, sig.hsize⟩
+
+/-- Below-threshold rejection: fewer than `t` signers cannot assemble a signature. -/
+theorem corona_below_threshold_rejected (lwe : LWEParams) (tp : ThresholdParams)
+    (S : CoronaScheme lwe tp) (compromised : Nat) (h : compromised < tp.t) :
+    S.sign compromised = none :=
+  S.below_threshold_none compromised h
 
 /-- Noise bounds: Gaussian noise must be within tolerance for correct decryption.
     This is the critical security parameter -- too small = insecure,

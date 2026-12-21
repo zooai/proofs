@@ -59,11 +59,11 @@ theorem append_preserves (l : Ledger) (e : Entry) (old : Entry)
     entries, the hash uniquely determines the entry.
 
     NOTE: this is a *property a well-formed ledger may satisfy*, NOT a global
-    truth. Asserting `∀ e1 e2 : Entry, e1.hash = e2.hash → e1 = e2` as an axiom
+    truth. Postulating `∀ e1 e2 : Entry, e1.hash = e2.hash → e1 = e2` globally
     would be UNSOUND: `Entry` carries fields (contributor, timestamp, …) beyond
-    `hash`, so two entries can share a hash yet differ — that axiom would let one
-    derive `False`. Instead we make content-addressing a hypothesis a ledger
-    can be shown to meet (e.g. by deduplicating on insert). -/
+    `hash`, so two entries can share a hash yet differ — such a postulate would
+    let one derive `False`. Instead we make content-addressing a hypothesis a
+    ledger can be shown to meet (e.g. by deduplicating on insert). -/
 def ContentAddressed (l : Ledger) : Prop :=
   ∀ e1 ∈ l.entries, ∀ e2 ∈ l.entries, e1.hash = e2.hash → e1 = e2
 

@@ -37,32 +37,22 @@ structure SchnorrSig where
   R : Nat     -- nonce commitment (32 bytes)
   s : Nat     -- response scalar (32 bytes)
 
-/-- Verification (abstract Schnorr): s*G = R + H(R,pk,msg)*pk -/
-axiom schnorr_verify : SchnorrSig → Nat → Nat → Bool
-
 /-- Share: each participant holds a secret share (index among `n` participants) -/
 structure Share (n : Nat) where
   index : Fin n
   value : Nat
 
-/-- FROST correctness: if t honest participants execute the protocol,
-    the resulting signature verifies under the aggregate public key. -/
-axiom frost_correctness :
-  ∀ (p : ThresholdParams) (shares : List (Share p.n))
-    (msg : Nat) (aggPK : Nat),
+/-- Parametric FROST threshold Schnorr signature scheme. -/
+structure FROSTScheme (p : ThresholdParams) where
+  schnorr_verify : SchnorrSig → Nat → Nat → Bool
+  threshold_sign : List (Share p.n) → Nat → Nat → Option SchnorrSig
+  refresh : List (Share p.n) → List (Share p.n)
+  correctness : ∀ shares msg aggPK,
     shares.length ≥ p.t →
-    -- All shares are valid (from DKG)
-    ∃ (sig : SchnorrSig), schnorr_verify sig aggPK msg = true
-
-/-- FROST unforgeability: with fewer than t shares,
-    cannot produce a valid signature (in ROM). -/
-axiom frost_unforgeability :
-  ∀ (p : ThresholdParams) (compromised : Nat),
-    compromised < p.t →
-    -- Cannot forge: fewer than t shares cannot produce a valid signature
-    -- (discrete log hardness in random oracle model)
-    ∀ (msg : Nat) (aggPK : Nat) (sig : SchnorrSig),
-      schnorr_verify sig aggPK msg = false
+    ∃ sig, threshold_sign shares msg aggPK = some sig ∧ schnorr_verify sig aggPK msg = true
+  unforgeable_below_threshold : ∀ shares msg aggPK,
+    shares.length < p.t → threshold_sign shares msg aggPK = none
+  refresh_preserves_len : ∀ shares, (refresh shares).length = shares.length
 
 /-- Threshold property: exactly t signers suffice -/
 theorem threshold_exact (p : ThresholdParams)
@@ -91,13 +81,15 @@ theorem majority_threshold_safe (n : Nat) (hn : n > 0)
     t ≤ n ∧ t > n / 2 := by
   constructor <;> omega
 
-/-- Key share refresh: after refresh, old shares are invalidated.
-    This is a protocol property: the refreshed polynomial has the
-    same constant term (same secret) but different shares. -/
-axiom share_refresh_correctness :
-  ∀ (p : ThresholdParams) (_old_shares new_shares : List (Share p.n))
-    (aggPK msg : Nat),
-    new_shares.length ≥ p.t →
-    ∃ (sig : SchnorrSig), schnorr_verify sig aggPK msg = true
+/-- Key share refresh preserves signing capability for any threshold-sized share set. -/
+theorem share_refresh_correctness (p : ThresholdParams) (F : FROSTScheme p)
+    (old_shares : List (Share p.n)) (aggPK msg : Nat)
+    (h : old_shares.length ≥ p.t) :
+    ∃ sig : SchnorrSig,
+      F.threshold_sign (F.refresh old_shares) msg aggPK = some sig ∧
+      F.schnorr_verify sig aggPK msg = true := by
+  apply F.correctness
+  rw [F.refresh_preserves_len]
+  exact h
 
 end Crypto.FROST

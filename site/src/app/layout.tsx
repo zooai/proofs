@@ -9,10 +9,10 @@ const sans = Zen
 const mono = ZenMono
 
 export const metadata: Metadata = {
-  title: `${siteConfig.name} Formal Proofs`,
+  title: `${siteConfig.fullName} — Formal Proofs`,
   description: siteConfig.description,
   openGraph: {
-    title: `${siteConfig.name} Formal Proofs`,
+    title: `${siteConfig.fullName} — Machine-Checked Formal Proofs`,
     description: siteConfig.description,
     url: 'https://proofs.zoo.ngo',
     siteName: `${siteConfig.name} Proofs`,
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${siteConfig.name} Formal Proofs`,
+    title: `${siteConfig.fullName} — Formal Proofs`,
     description: siteConfig.description,
   },
 }

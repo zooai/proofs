@@ -53,13 +53,23 @@ structure QuasarState where
   quantumHeight : Nat
   finalized     : List QuantumBlock
 
-/-- BLS aggregation: aggregate of valid sigs is valid -/
-axiom bls_aggregation_sound :
-  ∀ (sigs : List BLSSig),
-    (∀ s ∈ sigs, s.valid = true) →
-    sigs ≠ [] →
-    -- Aggregated signature is valid (bilinear pairing property)
-    ∃ (agg : BLSSig), agg.valid = true
+/-- Constructive BLS signature aggregation: aggregates bytes and checks all inputs valid. -/
+def aggregateBLS (sigs : List BLSSig) : BLSSig :=
+  { bytes := sigs.flatMap (·.bytes)
+  , valid := sigs.all (·.valid) && !sigs.isEmpty }
+
+/-- BLS aggregation soundness: aggregating a non-empty list of valid signatures
+    produces a valid aggregate signature. -/
+theorem bls_aggregation_sound (sigs : List BLSSig)
+    (hvalid : ∀ s ∈ sigs, s.valid = true)
+    (hne : sigs ≠ []) :
+    (aggregateBLS sigs).valid = true := by
+  cases sigs with
+  | nil => exact absurd rfl hne
+  | cons s rest =>
+      simp only [aggregateBLS, Bool.and_eq_true, List.all_eq_true, List.isEmpty_cons,
+        Bool.not_false, and_true]
+      exact hvalid
 
 /-- Quantum height is monotonically increasing -/
 def addBlock (s : QuasarState) (b : QuantumBlock)

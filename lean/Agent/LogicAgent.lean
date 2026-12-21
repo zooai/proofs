@@ -217,7 +217,7 @@ def isImpossible (state : BDIState) (nm : NegationMap) (intention : Prop') : Pro
 
 /-- BDI intention persistence: intentions persist from one deliberation
     cycle to the next UNLESS they are achieved or become impossible.
-    This is the commitment axiom of BDI architecture — agents don't
+    This is the commitment principle of BDI architecture — agents don't
     drop intentions frivolously. -/
 def deliberate (state : BDIState) (nm : NegationMap) : BDIState :=
   let persisted := state.intentions.filter (fun i =>

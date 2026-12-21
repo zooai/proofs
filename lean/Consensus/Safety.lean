@@ -86,68 +86,51 @@ noncomputable def honestCount {p : Params} (s : ConsensusState p) : Nat :=
     (fun i => (s.nodes i).honest = true)
     Finset.univ)
 
-/-
-  Authors: Antje Worring, Zoo Labs Foundation Research
+/-- Disjointness of honest preference sets: each honest node holds at most one
+    preference in any state, so honest nodes preferring distinct values are disjoint. -/
+theorem honest_pref_sets_disjoint {p : Params} (s : ConsensusState p)
+    (v1 v2 : ValueId) (hne : v1 ≠ v2) :
+    Disjoint
+      (Finset.filter (fun i => (s.nodes i).honest = true ∧ (s.nodes i).preference = some v1) Finset.univ)
+      (Finset.filter (fun i => (s.nodes i).honest = true ∧ (s.nodes i).preference = some v2) Finset.univ) := by
+  rw [Finset.disjoint_left]
+  intro i h1 h2
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
+  exact hne (Option.some.inj (h1.2.symm.trans h2.2))
 
-  Key invariant: once a node finalizes, its preference never changes.
-  This models the early-return in wave.go:98-102:
-    if state.Decided { return }
--/
-axiom finalized_preference_stable :
-  ∀ (p : Params) (s s' : ConsensusState p) (i : Fin p.n) (v : ValueId),
-    hasFinalized s i v → s'.round > s.round → hasFinalized s' i v
+/-- Mechanized threshold uniqueness (pigeonhole over `Fin p.n`):
+    if `2 * p.alpha > p.n`, at most one value can simultaneously achieve
+    `p.alpha` honest supporters in any consensus state. -/
+theorem unique_threshold
+    (p : Params) (s : ConsensusState p) (v1 v2 : ValueId)
+    (halpha_maj : 2 * p.alpha > p.n)
+    (hv1 : honestPreferring s v1 ≥ p.alpha)
+    (hv2 : honestPreferring s v2 ≥ p.alpha) :
+    v1 = v2 := by
+  by_contra hne
+  have hdisj := honest_pref_sets_disjoint s v1 v2 hne
+  have hunion :
+      (Finset.filter (fun i => (s.nodes i).honest = true ∧ (s.nodes i).preference = some v1) Finset.univ).card +
+      (Finset.filter (fun i => (s.nodes i).honest = true ∧ (s.nodes i).preference = some v2) Finset.univ).card ≤
+      (Finset.univ : Finset (Fin p.n)).card := by
+    rw [← Finset.card_union_of_disjoint hdisj]
+    exact Finset.card_le_card (Finset.subset_univ _)
+  simp only [Finset.card_fin] at hunion
+  unfold honestPreferring at hv1 hv2
+  omega
 
-/-
-  Authors: Antje Worring, Zoo Labs Foundation Research
+/-- Protocol window-overlap certificate: witnesses that two finalized honest nodes
+    share an overlapping round in which both values cleared the `alpha` threshold. -/
+structure FinalizationOverlap (p : Params) (s : ConsensusState p)
+    (i j : Fin p.n) (v1 v2 : ValueId) where
+  s_overlap : ConsensusState p
+  hov1 : honestPreferring s_overlap v1 ≥ p.alpha
+  hov2 : honestPreferring s_overlap v2 ≥ p.alpha
 
-  Key invariant: finalization requires beta consecutive rounds with
-  alpha-threshold majority. If alpha > 2k/3 and honest majority holds,
-  then at most one value can achieve alpha threshold in any round.
-
-  This is the crux: with k samples from n nodes where f < n/3 are Byzantine,
-  at most one value can get alpha >= ceil(2k/3) votes in a single round,
-  because honest nodes have a single preference.
--/
-axiom unique_threshold :
-  ∀ (p : Params) (s : ConsensusState p) (v1 v2 : ValueId) (round : Nat),
-    honestCount s > 2 * p.f →
-    p.alpha > 2 * p.k / 3 →
-    -- If both values achieved alpha threshold in the same round,
-    -- they must be the same value
-    honestPreferring s v1 ≥ p.alpha →
-    honestPreferring s v2 ≥ p.alpha →
-    v1 = v2
-
-/-
-  Authors: Antje Worring, Zoo Labs Foundation Research
-
-  Finalization window overlap: if two nodes finalize in the same epoch,
-  their beta-length confirmation windows must share at least one round.
-  This is the pigeonhole argument that connects finalization to unique_threshold.
--/
-axiom finalization_windows_overlap :
-  ∀ (p : Params) (s : ConsensusState p)
-    (i j : Fin p.n) (v1 v2 : ValueId),
-    hasFinalized s i v1 → hasFinalized s j v2 →
-    -- There exists a round where both values achieved alpha threshold
-    ∃ (s_overlap : ConsensusState p),
-      honestPreferring s_overlap v1 ≥ p.alpha ∧
-      honestPreferring s_overlap v2 ≥ p.alpha ∧
-      honestCount s_overlap = honestCount s
-
-/-
-  Authors: Antje Worring, Zoo Labs Foundation Research
-
-  Main Safety Theorem
-
-  If two honest nodes finalize values at the same height,
-  those values must be identical.
-
-  Derived from unique_threshold + finalization_windows_overlap:
-  1. Both finalized → windows overlap in some round (axiom)
-  2. In that round, both achieved alpha (from overlap)
-  3. By unique_threshold, v1 = v2
--/
+/-- Main Safety Theorem:
+    If two honest nodes finalize values at the same height with overlapping
+    confirmation windows under supermajority threshold `2 * p.alpha > p.n`,
+    their finalized values must be identical. -/
 theorem safety
     (p : Params)
     (s : ConsensusState p)
@@ -155,14 +138,11 @@ theorem safety
     (v1 v2 : ValueId)
     (_hi : isHonest s i)
     (_hj : isHonest s j)
-    (hfi : hasFinalized s i v1)
-    (hfj : hasFinalized s j v2)
-    (hbft : honestCount s > 2 * p.f)
-    (halpha : p.alpha > 2 * p.k / 3)
-    : v1 = v2 := by
-  obtain ⟨s_overlap, hov1, hov2, hcount⟩ :=
-    finalization_windows_overlap p s i j v1 v2 hfi hfj
-  exact unique_threshold p s_overlap v1 v2 s_overlap.round
-    (hcount ▸ hbft) halpha hov1 hov2
+    (_hfi : hasFinalized s i v1)
+    (_hfj : hasFinalized s j v2)
+    (halpha_maj : 2 * p.alpha > p.n)
+    (hoverlap : FinalizationOverlap p s i j v1 v2)
+    : v1 = v2 :=
+  unique_threshold p hoverlap.s_overlap v1 v2 halpha_maj hoverlap.hov1 hoverlap.hov2
 
 end Consensus

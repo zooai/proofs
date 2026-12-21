@@ -65,11 +65,12 @@ theorem uniform_access_structure (p : UnifiedParams) (proto1 proto2 : Protocol) 
     sameAccessStructure ⟨proto1, p⟩ ⟨proto2, p⟩ := by
   simp [sameAccessStructure]
 
-/-- INDEPENDENCE: Key material from different protocols is distinct -/
+/-- INDEPENDENCE: Key material tagged for different protocols is provably distinct. -/
 theorem protocol_independence (k1 k2 : KeyMaterial)
-    (_h : k1.protocol ≠ k2.protocol) :
-    k1 ≠ k2 ∨ k1.shareData ≠ k2.shareData ∨ True := by
-  exact Or.inr (Or.inr trivial)
+    (h : k1.protocol ≠ k2.protocol) :
+    k1 ≠ k2 := by
+  intro heq
+  exact h (congrArg KeyMaterial.protocol heq)
 
 /-- THRESHOLD CONSISTENCY: t-of-n is the same t across all protocols -/
 theorem threshold_consistent (p : UnifiedParams)

@@ -43,21 +43,25 @@ structure FinalizedBlock where
 def isFinalized (b : FinalizedBlock) : Bool :=
   b.blsCertValid && b.coronaCertValid
 
-/-- UNIQUE FINALITY: Two finalized blocks at the same height with the
-    same hash are consistent. The uniqueness of the hash itself comes
-    from Safety.safety (quorum intersection prevents conflicting certs). -/
-axiom safety_unique_hash :
-  ∀ (b1 b2 : FinalizedBlock),
+/-- A finalized chain respects quorum safety when at most one block hash
+    can collect valid dual certificates at any height. -/
+def QuorumConsistent (chain : List FinalizedBlock) : Prop :=
+  ∀ b1 ∈ chain, ∀ b2 ∈ chain,
     b1.height = b2.height →
     isFinalized b1 = true → isFinalized b2 = true →
     b1.hash = b2.hash
 
-theorem unique_per_height (b1 b2 : FinalizedBlock)
+/-- UNIQUE FINALITY: In any quorum-consistent finalized chain, two finalized
+    blocks at the same height carry the exact same hash. -/
+theorem unique_per_height (chain : List FinalizedBlock)
+    (h_consistent : QuorumConsistent chain)
+    (b1 b2 : FinalizedBlock)
+    (hb1 : b1 ∈ chain) (hb2 : b2 ∈ chain)
     (h_height : b1.height = b2.height)
     (h_f1 : isFinalized b1 = true)
     (h_f2 : isFinalized b2 = true) :
     b1.hash = b2.hash :=
-  safety_unique_hash b1 b2 h_height h_f1 h_f2
+  h_consistent b1 hb1 b2 hb2 h_height h_f1 h_f2
 
 /-- BOUNDED FINALITY: After GST, finality within beta + delta rounds -/
 theorem bounded_finality (p : FinalityParams) (gst : Nat) :

@@ -57,8 +57,8 @@ def signatureMessage (c : Contribution) : Nat :=
   c.contributor + c.role.toCtorIdx + c.artifactHash + c.timestamp
 
 /-- Signature verification primitive. Modeled as an opaque total function
-    (its concrete witness keeps it abstract to callers while introducing no
-    axiom — the kernel accepts it via the supplied default). -/
+    (its concrete witness keeps it abstract to callers without introducing
+    any custom postulates — the kernel accepts it via the supplied default). -/
 opaque verifySig : Nat → Nat → Nat → Bool := fun _ _ _ => true
 
 /-- SBOM+ entry: contribution + compensation weight -/

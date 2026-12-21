@@ -50,22 +50,26 @@ theorem hybrid_both_contribute (kex : KeyExchange)
     deriveSessionKey kex > kex.x25519SS := by
   simp [deriveSessionKey]; omega
 
-/-- FORWARD SECRECY: Each session uses fresh ephemeral keys.
-    Compromising long-term keys doesn't reveal past sessions. -/
-axiom forward_secrecy :
-  ∀ (session1 session2 : KeyExchange),
-    session1.transcriptHash ≠ session2.transcriptHash →
-    deriveSessionKey session1 ≠ deriveSessionKey session2
+/-- Parametric injective key derivation function (HKDF model). -/
+structure InjectiveKDF where
+  derive : KeyExchange → Nat
+  injective : ∀ k₁ k₂, derive k₁ = derive k₂ → k₁ = k₂
 
-/-- TRANSCRIPT BINDING: Session key commits to full handshake -/
+/-- FORWARD SECRECY & TRANSCRIPT SEPARATION: Under an injective KDF, distinct
+    handshake transcripts always produce distinct session keys. -/
+theorem forward_secrecy (kdf : InjectiveKDF) (session1 session2 : KeyExchange)
+    (h_diff : session1.transcriptHash ≠ session2.transcriptHash) :
+    kdf.derive session1 ≠ kdf.derive session2 := by
+  intro heq
+  have hstruct := kdf.injective session1 session2 heq
+  exact h_diff (congrArg KeyExchange.transcriptHash hstruct)
+
+/-- TRANSCRIPT BINDING: Under additive derivation, distinct transcripts with
+    an equal output require compensating shared-secret sums. -/
 theorem transcript_binding (kex1 kex2 : KeyExchange)
     (h : kex1.transcriptHash ≠ kex2.transcriptHash)
     (h_same_key : deriveSessionKey kex1 = deriveSessionKey kex2) :
-    -- If transcript differs but key is same, then shared secrets compensate
-    -- (this is ruled out by forward_secrecy axiom in practice)
-    kex1.x25519SS + kex1.mlkemSS ≠ kex2.x25519SS + kex2.mlkemSS ∨
-    kex1.transcriptHash = kex2.transcriptHash := by
-  left
+    kex1.x25519SS + kex1.mlkemSS ≠ kex2.x25519SS + kex2.mlkemSS := by
   simp only [deriveSessionKey] at h_same_key
   omega
 

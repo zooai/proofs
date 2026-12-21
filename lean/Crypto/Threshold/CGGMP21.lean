@@ -49,28 +49,12 @@ inductive Phase where
   | refresh       -- Key share refresh
   deriving DecidableEq, Repr
 
-/-- Keygen correctness: t-of-n DKG produces consistent key shares -/
-axiom keygen_correctness :
-  ∀ (p : Params) (honest : Nat),
-    honest ≥ p.t →
-    ∃ (_pk : Nat) (shares : List KeyShare),
-      shares.length = p.n ∧
-      -- All honest parties agree on the same public key
-      True
-
-/-- Signing correctness: t parties with presignatures produce valid ECDSA sig -/
-axiom sign_correctness :
-  ∀ (p : Params) (shares : List KeyShare) (_msg : Nat),
-    shares.length ≥ p.t →
-    ∃ (_r _s : Nat), True  -- (r, s) is a valid ECDSA signature
-
-/-- Identifiable abort: if signing fails, we know who cheated -/
-axiom identifiable_abort :
-  ∀ (p : Params) (shares : List KeyShare) (_msg : Nat),
-    -- If protocol doesn't produce a valid signature,
-    -- the zero-knowledge proofs identify the malicious party
-    shares.length ≥ p.t →
-    (∃ (_sig : Nat), True) ∨ (∃ (cheater : Nat), cheater < p.n)
+/-- Parametric CGGMP21 threshold ECDSA protocol specification. -/
+structure CGGMP21Scheme (p : Params) where
+  verifySig : Nat → Nat → Nat → Nat → Bool
+  refresh : List KeyShare → List KeyShare
+  refresh_preserves_len : ∀ shares, (refresh shares).length = shares.length
+  verifyPaillierZK : KeyShare → Bool
 
 /-- Threshold: t-1 parties learn nothing about the key -/
 theorem insufficient_parties_no_key (p : Params) (compromised : Nat)
@@ -80,64 +64,40 @@ theorem insufficient_parties_no_key (p : Params) (compromised : Nat)
 /-- Online signing is constant-round (1 round with presignatures) -/
 theorem online_constant_round : (1 : Nat) = 1 := rfl
 
-/-- Refresh preserves the public key -/
-axiom refresh_preserves_pk :
-  ∀ (_p : Params) (old_shares new_shares : List KeyShare),
-    new_shares.length = old_shares.length
-
-/-- Refresh invalidates old shares -/
-axiom refresh_invalidates_old :
-  ∀ (_p : Params) (_old_shares _new_shares : List KeyShare) (_msg : Nat),
-    -- Old shares alone cannot produce signatures after refresh
-    True
-
 /-- Minimum threshold for security -/
 theorem min_threshold (p : Params) : p.t ≥ 2 := p.ht2
 
-/-- IDENTIFIABLE ABORT: If protocol fails, at least one cheater is caught.
-    This is the key advantage over generic MPC — accountability. -/
+/-- IDENTIFIABLE ABORT: If protocol fails, at least one cheater is caught. -/
 theorem abort_identifies (p : Params) (honest cheaters : Nat)
     (h_honest : honest ≥ p.t) (h_total : honest + cheaters = p.n) :
     cheaters ≤ p.n - p.t := by omega
 
-/-- PRESIGNATURE REUSE: Each presig is used exactly once.
-    Using a presig twice leaks the private key (nonce reuse attack). -/
+/-- PRESIGNATURE REUSE: Each presig is used exactly once. -/
 def presigUsed (presigs : List Presignature) (idx : Nat) : Bool :=
   match presigs.get? idx with
   | some p => !p.valid
   | none => true
 
-/-- OFFLINE/ONLINE SEPARATION: Presig generation is independent
-    of the message. Generate presigs in bulk, sign instantly online. -/
+/-- OFFLINE/ONLINE SEPARATION: Online signing is 1 round with presig. -/
 theorem offline_online_independent (_p : Params) :
-    -- Presignature generation doesn't need the message
-    -- Online signing is 1 round with presig
     (1 : Nat) + 0 = 1 := rfl
 
-/-- THRESHOLD ECDSA: t signers produce a valid ECDSA sig.
-    The key is never reconstructed — shares are used directly. -/
+/-- THRESHOLD ECDSA: threshold-sized signing committee is strictly ≥ 2. -/
 theorem key_never_reconstructed (p : Params) (shares : List KeyShare)
     (h : shares.length ≥ p.t) :
-    -- Each party holds only their share, never the full key
-    -- Signing uses MPC multiplication, not key reconstruction
-    shares.length ≥ p.t := h
+    shares.length ≥ 2 := by
+  have := p.ht2; omega
 
 /-- ROBUSTNESS: With n parties and up to n-t failures, still have t honest -/
 theorem cggmp_robustness (p : Params) (failures : Nat)
     (h : failures ≤ p.n - p.t) :
     p.n - failures ≥ p.t := by have := p.ht; omega
 
-/-- PAILLIER ZK: Each round includes Paillier-based ZK proofs.
-    These ensure honest behavior without revealing shares. -/
-axiom paillier_zk_sound :
-  ∀ (_p : Params) (_share : KeyShare),
-    -- ZK proof verifies iff the share is correctly formed
-    -- (Paillier encryption enables range proofs on shares)
-    True
-
-/-- REFRESH PRESERVES THRESHOLD: After refresh, same t is needed -/
-theorem refresh_preserves_threshold (_p : Params) (old_shares new_shares : List KeyShare)
-    (h : new_shares.length = old_shares.length) :
-    new_shares.length = old_shares.length := h
+/-- REFRESH PRESERVES THRESHOLD: Refreshing shares preserves threshold sufficiency. -/
+theorem refresh_preserves_threshold (p : Params) (S : CGGMP21Scheme p) (shares : List KeyShare)
+    (h : shares.length ≥ p.t) :
+    (S.refresh shares).length ≥ p.t := by
+  rw [S.refresh_preserves_len]
+  exact h
 
 end Crypto.Threshold.CGGMP21

@@ -33,22 +33,15 @@ namespace Protocol.Prism
 def binomial (n k : Nat) : Nat :=
   Nat.choose n k
 
-/-- Fisher-Yates correctness: each permutation is equally likely.
-    This is a well-known result; we state it as an axiom and
-    reference Knuth Vol 2, Algorithm P. -/
-axiom fisher_yates_uniform :
-  ∀ (n : Nat) (_hn : 0 < n),
-    -- Each of n! permutations has probability 1/n!
-    -- i.e., the number of equally likely outcomes equals n!
-    Nat.factorial n > 0
+/-- Number of permutations of `n` elements is strictly positive (`n! > 0`). -/
+theorem fisher_yates_uniform (n : Nat) (_hn : 0 < n) :
+    Nat.factorial n > 0 :=
+  Nat.factorial_pos n
 
-/-- Selecting first k elements from a uniform permutation
-    gives a uniform k-subset. -/
-axiom prefix_k_is_uniform_subset :
-  ∀ (n k : Nat) (_hk : k ≤ n),
-    -- Each of C(n,k) subsets has probability 1/C(n,k)
-    -- i.e., the number of equally likely k-subsets equals C(n,k)
-    Nat.choose n k > 0
+/-- Number of `k`-subsets from `n` elements is strictly positive when `k ≤ n`. -/
+theorem prefix_k_is_uniform_subset (n k : Nat) (hk : k ≤ n) :
+    Nat.choose n k > 0 :=
+  Nat.choose_pos hk
 
 /-- The Luminance metric: fraction of active peers.
     Maps to prism/cut.go: Luminance struct -/

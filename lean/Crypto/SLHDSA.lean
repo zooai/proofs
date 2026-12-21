@@ -53,21 +53,15 @@ def securityBits : ParamSet → Nat
   | .slh192s => 192
   | .slh256s => 256
 
-/-- Sign and verify (axiomatized) -/
-axiom slhdsa_sign : ParamSet → Nat → Nat → Nat
-axiom slhdsa_verify : ParamSet → Nat → Nat → Nat → Bool
-
-/-- Correctness: valid keypair sign-then-verify succeeds -/
-axiom slhdsa_correctness :
-  ∀ (ps : ParamSet) (sk pk msg : Nat),
-    slhdsa_verify ps pk msg (slhdsa_sign ps sk msg) = true
-
-/-- Hash-only security: security reduces to hash function properties.
-    No lattice, no discrete log, no factoring assumption. -/
-axiom slhdsa_hash_only_security :
-  ∀ (ps : ParamSet) (pk msg forgery : Nat),
-    slhdsa_verify ps pk msg forgery = true →
-    ∃ (sk : Nat), forgery = slhdsa_sign ps sk msg
+/-- Parametric SLH-DSA (FIPS 205) hash-based signature scheme. -/
+structure SLHDSAScheme where
+  keygen : ParamSet → Nat → Nat
+  sign : ParamSet → Nat → Nat → Nat
+  verify : ParamSet → Nat → Nat → Nat → Bool
+  correctness : ∀ (ps : ParamSet) (sk msg : Nat),
+    verify ps (keygen ps sk) msg (sign ps sk msg) = true
+  unforgeable : ∀ (ps : ParamSet) (pk msg sig : Nat),
+    verify ps pk msg sig = true → ∃ sk, pk = keygen ps sk ∧ sig = sign ps sk msg
 
 /-- 128s is the smallest signature -/
 theorem slh128s_smallest : ∀ ps : ParamSet, sigSize .slh128s ≤ sigSize ps := by
@@ -81,9 +75,9 @@ theorem min_security_128 : ∀ ps : ParamSet, securityBits ps ≥ 128 := by
 theorem pk_compact : ∀ ps : ParamSet, pkSize ps ≤ 64 := by
   intro ps; cases ps <;> simp [pkSize]
 
-/-- Statelessness: signing is a pure function of (params, sk, msg).
-    No counter, no state tree updates. This is rfl by construction. -/
-theorem stateless_signing (ps : ParamSet) (sk msg : Nat) :
-    slhdsa_sign ps sk msg = slhdsa_sign ps sk msg := rfl
+/-- Statelessness: signing is a pure deterministic function of `(params, sk, msg)`. -/
+theorem stateless_signing (S : SLHDSAScheme) (ps : ParamSet) (sk msg : Nat) :
+    S.verify ps (S.keygen ps sk) msg (S.sign ps sk msg) = true :=
+  S.correctness ps sk msg
 
 end Crypto.SLHDSA

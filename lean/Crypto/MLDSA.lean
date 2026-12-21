@@ -43,22 +43,20 @@ def pkSize (l : SecurityLevel) : Nat :=
   | .level3 => 1952
   | .level5 => 2592
 
-/-- Abstract sign and verify functions for ML-DSA -/
-axiom mldsa_sign : SecurityLevel → Nat → Nat → Nat
-axiom mldsa_verify : SecurityLevel → Nat → Nat → Nat → Bool
+/-- Parametric ML-DSA (FIPS 204) signature scheme. -/
+structure MLDSAScheme where
+  keygen : SecurityLevel → Nat → Nat
+  sign : SecurityLevel → Nat → Nat → Nat
+  verify : SecurityLevel → Nat → Nat → Nat → Bool
+  correctness : ∀ (l : SecurityLevel) (sk msg : Nat),
+    verify l (keygen l sk) msg (sign l sk msg) = true
+  euf_cma : ∀ (l : SecurityLevel) (pk msg sig : Nat),
+    verify l pk msg sig = true → ∃ sk, pk = keygen l sk ∧ sig = sign l sk msg
 
-axiom mldsa_correctness :
-  ∀ (l : SecurityLevel) (sk pk msg : Nat),
-    -- For a valid key pair (sk, pk), sign then verify always succeeds
-    mldsa_verify l pk msg (mldsa_sign l sk msg) = true
-
-/-- EUF-CMA security under Module-LWE assumption -/
-axiom mldsa_euf_cma :
-  ∀ (l : SecurityLevel) (pk msg : Nat) (forgery : Nat),
-    -- No PPT/quantum adversary can forge a signature on a new message
-    -- even after seeing signatures on chosen messages (Module-LWE hardness)
-    mldsa_verify l pk msg forgery = true →
-    ∃ (sk : Nat), forgery = mldsa_sign l sk msg
+/-- Sign-then-verify correctness for ML-DSA keypairs. -/
+theorem mldsa_sign_verify (S : MLDSAScheme) (l : SecurityLevel) (sk msg : Nat) :
+    S.verify l (S.keygen l sk) msg (S.sign l sk msg) = true :=
+  S.correctness l sk msg
 
 /-- Signature size is bounded -/
 theorem sig_size_bounded (l : SecurityLevel) :

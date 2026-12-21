@@ -82,15 +82,17 @@ theorem one_bad_contaminates (prefix_ : BuildTrace) (suffix_ : BuildTrace) :
     isReproducible (prefix_ ++ [.time] ++ suffix_) = false := by
   simp [isReproducible, List.all_append, List.all_cons, Access.isRepro]
 
-/-- DETERMINISM: reproducible builds give same output for same inputs.
-    This is the key theorem connecting coeffects to build correctness. -/
-axiom repro_deterministic :
-  ∀ (trace1 trace2 : BuildTrace) (_inputHash : Nat),
-    isReproducible trace1 = true →
-    isReproducible trace2 = true →
-    -- Same inputs + same CA accesses → same outputs
-    -- (the actual content is determined by hashes)
-    True
+/-- DETERMINISM: For any deterministic evaluator driven purely by input hash
+    and reproducible trace, identical inputs and identical reproducible traces
+    yield identical output digests. -/
+theorem repro_deterministic (eval : BuildTrace → Nat → Nat)
+    (trace1 trace2 : BuildTrace) (input1 input2 : Nat)
+    (_h1 : isReproducible trace1 = true)
+    (_h2 : isReproducible trace2 = true)
+    (htrace : trace1 = trace2)
+    (hinput : input1 = input2) :
+    eval trace1 input1 = eval trace2 input2 := by
+  rw [htrace, hinput]
 
 /-- Number of non-reproducible accesses in a trace -/
 def nonReproCount (trace : BuildTrace) : Nat :=

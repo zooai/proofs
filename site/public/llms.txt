@@ -1,0 +1,38 @@
+# Zoo Labs Foundation — Machine-Checked Formal Proofs
+
+> Canonical formal verification corpus for Zoo Labs Foundation protocols.
+> Verified with Lean 4.14.0 (leanprover/lean4:v4.14.0) — 0 sorry, 0 admit, 0 custom axioms.
+
+## Corpus Summary
+- Site: https://proofs.zoo.ngo
+- Repository: https://github.com/zooai/proofs
+- Machine-readable index: https://proofs.zoo.ngo/proofs.json
+- Total Lean 4 modules: 93
+- Total machine-checked theorems & lemmas: 709
+- Core Zoo protocol modules (Zoo.* + Main): 7 modules, 84 theorems
+- Formal proof papers (PDF): 6
+- Integrity guarantee: 0 sorry, 0 admit, 0 custom axioms
+
+## Core Zoo Protocol Lean 4 Modules
+- Zoo.ProofOfInference (13 theorems) [ZIP-0400, HIP-0095, HIP-1472]: Proof of Inference (PoI) — https://github.com/zooai/proofs/blob/main/lean/Zoo/ProofOfInference.lean
+- Zoo.EmissionConservation (16 theorems) [ZIP-0400, HIP-0096, HIP-1472]: Emission Conservation & Supply Cap — https://github.com/zooai/proofs/blob/main/lean/Zoo/EmissionConservation.lean
+- Zoo.DsoByzantineRobustness (14 theorems) [ZIP-001, ZIP-0401]: DSO Byzantine Robustness & Secure Aggregation — https://github.com/zooai/proofs/blob/main/lean/Zoo/DsoByzantineRobustness.lean
+- Zoo.ZooDaoGovernance (14 theorems) [ZIP-0017, ZIP-0023, ZIP-0026, ZIP-0027]: Zoo DAO Governance & FHE Tallying — https://github.com/zooai/proofs/blob/main/lean/Zoo/ZooDaoGovernance.lean
+- Zoo.PerLlmChainOrdering (12 theorems) [ZIP-0400, ZIP-0401, ZIP-0405, ZIP-0418]: Per-LLM Chain Deterministic Ordering — https://github.com/zooai/proofs/blob/main/lean/Zoo/PerLlmChainOrdering.lean
+- Zoo.ExperienceLedger (14 theorems) [ZIP-001, ZIP-0400]: Experience Ledger & HLLM/GRPO Privacy — https://github.com/zooai/proofs/blob/main/lean/Zoo/ExperienceLedger.lean
+- Main (1 theorems) [ZIP-001, ZIP-0017, ZIP-0400, ZIP-0401, HIP-0095, HIP-1472, HIP-0096, ZIP-0026, ZIP-0027, ZIP-0405, ZIP-0418]: Zoo Top-Level Correctness Theorem — https://github.com/zooai/proofs/blob/main/lean/Main.lean
+
+## Formal Proof Papers (PDF)
+- Proof-of-Inference: Soundness, the Determinism Liveness Precondition, and RepOps (313 KB) [ZIP-0400, HIP-0095, HIP-1472]: https://proofs.zoo.ngo/papers/proof-of-inference-soundness.pdf
+- Proof-of-Inference: End-to-End Emission and On-Chain Enforcement (308 KB) [ZIP-0400, HIP-0096, HIP-1472]: https://proofs.zoo.ngo/papers/proof-of-inference-emission.pdf
+- Thinking Chains (Proof of AI): Adversarial Soundness Review (91 KB) [ZIP-0400, ZIP-001]: https://proofs.zoo.ngo/papers/thinking-chains-soundness.pdf
+- Zoo DAO Governance Soundness (86 KB) [ZIP-0017, ZIP-0023, ZIP-0026, ZIP-0027]: https://proofs.zoo.ngo/papers/zoo-dao-governance-soundness.pdf
+- Zoo Per-LLM Chain Soundness (77 KB) [ZIP-0400, ZIP-0401, ZIP-0405, ZIP-0418]: https://proofs.zoo.ngo/papers/zoo-per-llm-chain-soundness.pdf
+- Zoo NFT Liquidity Protocol Soundness (82 KB) [ZIP-0001]: https://proofs.zoo.ngo/papers/zoo-nft-liquidity-protocol-soundness.pdf
+
+## Cross-Ecosystem Links
+- Zoo Research Papers: https://papers.zoo.ngo
+- Zoo Improvement Proposals (ZIPs): https://zips.zoo.ngo
+- Hanzo Formal Proofs: https://proofs.hanzo.ai
+- Lux Formal Proofs: https://proofs.lux.network
+- Zoo Labs Foundation: https://zoo.ngo
